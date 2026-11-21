@@ -328,6 +328,8 @@ function BookBoard({
     toCents(books.bankReturned) > 0 ||
     toCents(books.bankHeld) !== 0 ||
     toCents(books.bankDue) > 0;
+  const cashForPurchase = Math.min(toCents(books.cashIn), toCents(moneyOf(books, "cash", "purchases")));
+  const cashInLeft = toCents(books.cashIn) - cashForPurchase;
   const gpayWaiting = toCents(books.gpayStill);
 
   return (
@@ -381,7 +383,10 @@ function BookBoard({
         rows={[
           { label: "Cash sales", value: moneyOf(books, "cash", "sales") },
           { label: "GPay sales", value: moneyOf(books, "gpay", "sales") },
-          { label: "Put cash", value: books.cashIn, hint: "from your pocket, not a sale" },
+          ...(cashForPurchase > 0
+            ? [{ label: "Put cash for purchase", value: centsToAmount(cashForPurchase), hint: "not extra" }]
+            : []),
+          ...(cashInLeft > 0 ? [{ label: "Put cash", value: centsToAmount(cashInLeft), hint: "from your pocket, not a sale" }] : []),
           { label: "Take cash", value: books.cashOut, hint: "taken home" },
           ...(gpayWaiting > 0 ? [{ label: "GPay not in the bank yet", value: books.gpayStill }] : []),
         ]}

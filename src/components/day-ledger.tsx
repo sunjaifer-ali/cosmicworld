@@ -153,6 +153,8 @@ export function DayLedger({
             canEdit={canEdit}
             counted={query.data?.counted ?? null}
             expected={query.data?.expected ?? null}
+            cashIn={addAmounts((query.data?.moves ?? []).filter((move) => move.direction === "put").map((move) => move.amount))}
+            cashPurchase={addAmounts(purchases.filter((line) => line.payment === "cash").map((line) => line.amount))}
           />
         </>
       ) : null}
@@ -939,11 +941,15 @@ function DrawerCount({
   canEdit = false,
   counted,
   expected,
+  cashIn = "0.00",
+  cashPurchase = "0.00",
 }: {
   date: string;
   canEdit?: boolean;
   counted: string | null;
   expected: string | null;
+  cashIn?: string;
+  cashPurchase?: string;
 }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
@@ -976,6 +982,8 @@ function DrawerCount({
     onError: (cause) => setError(errorText(cause, "Could not undo the count.")),
   });
   const gap = counted == null || expected == null ? null : toCents(counted) - toCents(expected);
+  const forPurchase = Math.min(toCents(cashIn), toCents(cashPurchase));
+  const extra = gap == null || gap <= 0 ? gap : Math.max(0, gap - forPurchase);
   const open = counted == null || editing;
   return (
     <form
@@ -1023,11 +1031,13 @@ function DrawerCount({
             ? ""
             : gap == null
               ? ""
-              : gap === 0
-                ? " · Matches."
+              : gap === 0 || extra === 0
+                ? forPurchase > 0 && gap > 0
+                  ? " · Matches. Cash in is for the purchase."
+                  : " · Matches."
                 : gap < 0
                   ? ` · Short ${formatInr(centsToAmount(-gap))}`
-                  : ` · Extra ${formatInr(centsToAmount(gap))}`}
+                  : ` · Extra ${formatInr(centsToAmount(extra ?? 0))}`}
       </p>
       {open ? (
         <>
