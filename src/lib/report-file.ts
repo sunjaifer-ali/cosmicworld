@@ -41,7 +41,7 @@ export function downloadPdf(books: BooksPayload, rows: ReportRow[], label: strin
   doc.text(label, 14, 32);
   doc.setFontSize(9);
   doc.setTextColor(111, 101, 104);
-  doc.text("Sales, purchases, expenses, and profit. Cash in is not a sale.", 14, 37);
+  doc.text("Centre accounts. Profit is our share of sales minus expenses. Cash in is not income.", 14, 37);
 
   const summary = summaryRows(books, label)
     .filter((row) => row.some((cell) => cell.v !== ""))
@@ -107,30 +107,32 @@ function saveBlob(blob: Blob, name: string) {
 function summaryRows(books: BooksPayload, label: string): Cell[][] {
   const cash = books.payments.find((row) => row.payment === "cash");
   const gpay = books.payments.find((row) => row.payment === "gpay");
+  const centre = centreBreakdown(books, books.rates);
   const rows: Cell[][] = [
     [text("Cosmic World", 2), blank()],
     [text("Fancy & cosmetics"), blank()],
     [text(label, 2), blank()],
     [blank(), blank()],
-    [text("TOTALS", 2), text("Amount")],
+    [text("CENTRE ACCOUNTS", 2), text("Amount")],
     [text("Sales"), money(books.salesTotal)],
     [text("Purchases"), money(books.purchaseTotal)],
     [text("Expenses"), money(books.expenseTotal)],
     [blank(), blank()],
-    [text("CASH", 2), text("Amount")],
-    [text("Sales"), money(cash?.sales ?? "0")],
-    [text("Purchases"), money(cash?.purchases ?? "0")],
-    [text("Expenses"), money(cash?.expenses ?? "0")],
-    [text("Cash in from pocket"), money(books.cashIn)],
-    [text("Cash out"), money(books.cashOut)],
-    [blank(), blank()],
-    [text("GPAY", 2), text("Amount")],
-    [text("Sales"), money(gpay?.sales ?? "0")],
-    [text("Purchases"), money(gpay?.purchases ?? "0")],
-    [text("Expenses"), money(gpay?.expenses ?? "0")],
-    [blank(), blank()],
-    [text("BY CATEGORY", 2), text("Sales"), text("Purchases")],
+    [text("PROFIT", 2), text("Amount")],
   ];
+  for (const row of centre.rows) {
+    rows.push([text(`${row.label} share ${row.rate}`), money(row.ours)]);
+  }
+  rows.push(
+    [text("Our share of sales"), money(centre.margin)],
+    [text("Less expenses"), money(books.expenseTotal)],
+    [text("Profit"), money(centre.result)],
+    [text("Cash in is not income"), blank()],
+    [text("Cash taken home is not an expense"), blank()],
+    [text("Bank savings is not profit"), blank()],
+    [blank(), blank()],
+    [text("SALES BY CATEGORY", 2), text("Sales"), text("Purchases")],
+  );
   for (const row of books.categories) {
     if (toCents(row.sales) === 0 && toCents(row.purchases) === 0) continue;
     rows.push([text(row.label), money(row.sales), money(row.purchases)]);
@@ -142,22 +144,24 @@ function summaryRows(books: BooksPayload, label: string): Cell[][] {
   }
   rows.push(
     [blank(), blank()],
-    [text("BANK PAY", 2), text("Amount")],
+    [text("CASH DRAWER", 2), text("Amount")],
+    [text("Cash sales"), money(cash?.sales ?? "0")],
+    [text("Cash purchases"), money(cash?.purchases ?? "0")],
+    [text("Cash expenses"), money(cash?.expenses ?? "0")],
+    [text("Cash in from pocket, not income"), money(books.cashIn)],
+    [text("Cash taken home, not an expense"), money(books.cashOut)],
+    [blank(), blank()],
+    [text("GPAY", 2), text("Amount")],
+    [text("GPay sales"), money(gpay?.sales ?? "0")],
+    [text("GPay purchases"), money(gpay?.purchases ?? "0")],
+    [text("GPay expenses"), money(gpay?.expenses ?? "0")],
+    [blank(), blank()],
+    [text("BANK SAVINGS", 2), text("Amount")],
     [text("Given this period"), money(books.bankGiven)],
     [text("Received back"), money(books.bankReturned)],
-    [text("Interest in that"), money(books.bankInterest)],
+    [text("Interest in that, not profit"), money(books.bankInterest)],
     [text("Due back this period"), money(books.bankDue)],
     [text("Still with the bank"), money(books.bankHeld)],
-  );
-  const centre = centreBreakdown(books, books.rates);
-  rows.push([blank(), blank()], [text("PROFIT", 2), text("Amount")]);
-  for (const row of centre.rows) {
-    rows.push([text(`${row.label} ${row.rate}`), money(row.ours)]);
-  }
-  rows.push(
-    [text("Before expenses"), money(centre.margin)],
-    [text("Expenses"), money(books.expenseTotal)],
-    [text("Profit"), money(centre.result)],
   );
   return rows;
 }

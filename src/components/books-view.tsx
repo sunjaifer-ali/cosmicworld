@@ -373,6 +373,7 @@ function BookBoard({
           <span>Profit</span>
           <span className={cn("tabular-nums", toCents(centre.result) < 0 && "text-danger")}>{formatInr(centre.result)}</span>
         </p>
+        <p className="px-4 pb-3 text-sm text-muted">Cash in is not income. Profit is only our share of sales, minus expenses.</p>
         <div className="px-4 pb-3">
           <RateEditor rates={books.rates} />
         </div>
@@ -384,9 +385,9 @@ function BookBoard({
           { label: "Cash sales", value: moneyOf(books, "cash", "sales") },
           { label: "GPay sales", value: moneyOf(books, "gpay", "sales") },
           ...(cashForPurchase > 0
-            ? [{ label: "Put cash for purchase", value: centsToAmount(cashForPurchase), hint: "not extra" }]
+            ? [{ label: "Put cash for purchase", value: centsToAmount(cashForPurchase), hint: "not income" }]
             : []),
-          ...(cashInLeft > 0 ? [{ label: "Put cash", value: centsToAmount(cashInLeft), hint: "from your pocket, not a sale" }] : []),
+          ...(cashInLeft > 0 ? [{ label: "Put cash", value: centsToAmount(cashInLeft), hint: "not income" }] : []),
           { label: "Take cash", value: books.cashOut, hint: "taken home" },
           ...(gpayWaiting > 0 ? [{ label: "GPay not in the bank yet", value: books.gpayStill }] : []),
         ]}

@@ -45,6 +45,7 @@ import {
   type Payment,
 } from "@/lib/ledger";
 import { cn } from "@/lib/cn";
+import { GpayInForm } from "@/components/bank-form";
 
 export function DayLedger({
   date,
@@ -148,14 +149,23 @@ export function DayLedger({
               note: move.note,
             }))}
           />
-          <DrawerCount
-            date={date}
-            canEdit={canEdit}
-            counted={query.data?.counted ?? null}
-            expected={query.data?.expected ?? null}
-            cashIn={addAmounts((query.data?.moves ?? []).filter((move) => move.direction === "put").map((move) => move.amount))}
-            cashPurchase={addAmounts(purchases.filter((line) => line.payment === "cash").map((line) => line.amount))}
-          />
+          <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-line bg-card p-3">
+            <DrawerCount
+              date={date}
+              canEdit={canEdit}
+              counted={query.data?.counted ?? null}
+              expected={query.data?.expected ?? null}
+              cashIn={addAmounts((query.data?.moves ?? []).filter((move) => move.direction === "put").map((move) => move.amount))}
+              cashPurchase={addAmounts(purchases.filter((line) => line.payment === "cash").map((line) => line.amount))}
+              plain
+            />
+            <div>
+              <GpayInForm date={date} plain />
+              {(query.data?.gpay?.length ?? 0) > 0 ? (
+                <GpayList rows={query.data?.gpay ?? []} date={date} canEdit={canEdit} />
+              ) : null}
+            </div>
+          </div>
         </>
       ) : null}
 
@@ -943,6 +953,7 @@ function DrawerCount({
   expected,
   cashIn = "0.00",
   cashPurchase = "0.00",
+  plain = false,
 }: {
   date: string;
   canEdit?: boolean;
@@ -950,6 +961,7 @@ function DrawerCount({
   expected: string | null;
   cashIn?: string;
   cashPurchase?: string;
+  plain?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
@@ -987,7 +999,7 @@ function DrawerCount({
   const open = counted == null || editing;
   return (
     <form
-      className="mt-4 rounded-xl border border-line bg-card p-4"
+      className={plain ? "" : "mt-4 rounded-xl border border-line bg-card p-4"}
       onSubmit={(event) => {
         event.preventDefault();
         if (open) save.mutate();

@@ -1,7 +1,7 @@
 import { BadgeIndianRupee, BookOpen, Calculator, FileText, Landmark, Package, Receipt, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BankForm, GpayInForm } from "@/components/bank-form";
+import { BankForm } from "@/components/bank-form";
 import { BillForm } from "@/components/bill-form";
 import { syncAutoBackup } from "@/lib/backup.functions";
 import { BooksView } from "@/components/books-view";
@@ -236,19 +236,16 @@ function Desk({ account }: { account: CounterPublic }) {
         ) : (
           <div className="app-grid mt-3">
             {tab === "bank" ? (
-              <div>
-                <BankForm
-                  date={workDate}
-                  direction={draft.bankDirection}
-                  amount={draft.bankAmount}
-                  interest={draft.bankInterest}
-                  onDate={setWorkDate}
-                  onDirection={(bankDirection) => setDraft((current) => ({ ...current, bankDirection }))}
-                  onAmount={(bankAmount) => setDraft((current) => ({ ...current, bankAmount }))}
-                  onInterest={(bankInterest) => setDraft((current) => ({ ...current, bankInterest }))}
-                />
-                <GpayInForm date={workDate} />
-              </div>
+              <BankForm
+                date={workDate}
+                direction={draft.bankDirection}
+                amount={draft.bankAmount}
+                interest={draft.bankInterest}
+                onDate={setWorkDate}
+                onDirection={(bankDirection) => setDraft((current) => ({ ...current, bankDirection }))}
+                onAmount={(bankAmount) => setDraft((current) => ({ ...current, bankAmount }))}
+                onInterest={(bankInterest) => setDraft((current) => ({ ...current, bankInterest }))}
+              />
             ) : tab === "expense" ? (
               <EntryForm
                 mode="expense"

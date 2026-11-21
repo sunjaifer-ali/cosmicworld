@@ -224,7 +224,7 @@ export function BankForm({
   );
 }
 
-export function GpayInForm({ date }: { date: string }) {
+export function GpayInForm({ date, plain = false }: { date: string; plain?: boolean }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
@@ -246,20 +246,20 @@ export function GpayInForm({ date }: { date: string }) {
   });
   return (
     <form
-      className="mt-4 rounded-xl border border-line bg-card p-4"
+      className={plain ? "" : "mt-4 rounded-xl border border-line bg-card p-4"}
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate();
       }}
     >
-      <h2 className="font-display text-xl">GPay to bank</h2>
-      <p className="mt-1 text-sm text-muted">Only when the GPay money has come into the bank.</p>
+      <h2 className={plain ? "text-sm font-medium" : "font-display text-xl"}>GPay to bank</h2>
+      <p className="mt-1 text-sm text-muted">{plain ? "When it has come in." : "Only when the GPay money has come into the bank."}</p>
       <input
         inputMode="decimal"
         value={amount}
         placeholder="Amount"
         onChange={(event) => setAmount(sanitizeAmountInput(event.target.value))}
-        className="mt-3 h-14 w-full rounded-xl border border-line bg-wash px-3 text-2xl tabular-nums outline-none"
+        className={cn("mt-2 w-full rounded-xl border border-line bg-wash px-3 tabular-nums outline-none", plain ? "h-12 text-xl" : "mt-3 h-14 text-2xl")}
       />
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
       {receipt ? <p className="mt-2 text-sm">{receipt}</p> : null}
