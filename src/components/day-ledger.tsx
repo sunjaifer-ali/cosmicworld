@@ -149,7 +149,7 @@ export function DayLedger({
               note: move.note,
             }))}
           />
-          <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-line bg-card p-3">
+          <div className="mt-4 grid grid-cols-2 items-start gap-3 rounded-xl border border-line bg-card p-3">
             <DrawerCount
               date={date}
               canEdit={canEdit}
@@ -159,13 +159,13 @@ export function DayLedger({
               cashPurchase={addAmounts(purchases.filter((line) => line.payment === "cash").map((line) => line.amount))}
               plain
             />
-            <div>
+            <div className="border-l border-line pl-3">
               <GpayInForm date={date} plain />
-              {(query.data?.gpay?.length ?? 0) > 0 ? (
-                <GpayList rows={query.data?.gpay ?? []} date={date} canEdit={canEdit} />
-              ) : null}
             </div>
           </div>
+          {(query.data?.gpay?.length ?? 0) > 0 ? (
+            <GpayList rows={query.data?.gpay ?? []} date={date} canEdit={canEdit} />
+          ) : null}
         </>
       ) : null}
 
@@ -1005,10 +1005,10 @@ function DrawerCount({
         if (open) save.mutate();
       }}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-h-5 items-center justify-between gap-2">
         <p className="text-sm font-medium">Count the cash</p>
         {counted != null && canEdit && !editing ? (
-          <div className="flex gap-2">
+          <div className="flex gap-1">
             <button
               type="button"
               onClick={() => {
@@ -1016,7 +1016,7 @@ function DrawerCount({
                 setAmount(counted.replace(/\.00$/, ""));
                 setEditing(true);
               }}
-              className="h-11 shrink-0 rounded-xl bg-wash px-3 text-sm font-medium"
+              className="h-7 shrink-0 rounded-lg bg-wash px-2 text-xs font-medium"
             >
               Change
             </button>
@@ -1024,14 +1024,14 @@ function DrawerCount({
               type="button"
               disabled={undo.isPending}
               onClick={() => undo.mutate()}
-              className="h-11 shrink-0 rounded-xl px-3 text-sm font-medium text-muted"
+              className="h-7 shrink-0 rounded-lg px-2 text-xs font-medium text-muted"
             >
               Undo
             </button>
           </div>
         ) : null}
       </div>
-      <p className={cn("mt-1 text-sm", gap != null && gap < 0 && "text-danger")}>
+      <p className={cn("mt-1 min-h-10 text-sm", gap != null && gap < 0 && "text-danger")}>
         {counted != null && !editing
           ? `Counted ${formatInr(counted)}`
           : expected == null

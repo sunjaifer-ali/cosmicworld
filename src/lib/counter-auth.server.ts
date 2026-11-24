@@ -99,6 +99,7 @@ async function writeSession(accountId: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_MS).toISOString();
   const sql = await getSql();
+  await sql`delete from shop_sessions where expires_at <= now()`;
   await sql`
     insert into shop_sessions (token_hash, account_id, expires_at)
     values (${tokenHash(token)}, ${accountId}, ${expires}::timestamptz)

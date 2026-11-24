@@ -252,14 +252,14 @@ export function GpayInForm({ date, plain = false }: { date: string; plain?: bool
         save.mutate();
       }}
     >
-      <h2 className={plain ? "text-sm font-medium" : "font-display text-xl"}>GPay to bank</h2>
-      <p className="mt-1 text-sm text-muted">{plain ? "When it has come in." : "Only when the GPay money has come into the bank."}</p>
+      <h2 className={plain ? "min-h-5 text-sm font-medium" : "font-display text-xl"}>GPay to bank</h2>
+      <p className={cn("text-sm text-muted", plain ? "mt-1 min-h-10" : "mt-1")}>{plain ? "When it has come in." : "Only when the GPay money has come into the bank."}</p>
       <input
         inputMode="decimal"
         value={amount}
         placeholder="Amount"
         onChange={(event) => setAmount(sanitizeAmountInput(event.target.value))}
-        className={cn("mt-2 w-full rounded-xl border border-line bg-wash px-3 tabular-nums outline-none", plain ? "h-12 text-xl" : "mt-3 h-14 text-2xl")}
+        className={cn("w-full rounded-xl border border-line bg-wash px-3 tabular-nums outline-none", plain ? "mt-2 h-14 text-xl" : "mt-3 h-14 text-2xl")}
       />
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
       {receipt ? <p className="mt-2 text-sm">{receipt}</p> : null}
