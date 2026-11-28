@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cancelPlay, listPlay, savePlayRate, startPlay, stopPlay } from "@/lib/play.functions";
-import { errorText, formatInr, playCharge, playClock, sanitizeAmountInput, todayISO, type Payment } from "@/lib/ledger";
+import { cancelPlay, editSavedPlay, listPlay, removeSavedPlay, savePlayRate, startPlay, stopPlay } from "@/lib/play.functions";
+import { errorText, formatInr, longDate, playCharge, playClock, sanitizeAmountInput, todayISO, type Payment } from "@/lib/ledger";
 import { cn } from "@/lib/cn";
 
 type OpenPlay = {
@@ -15,9 +15,10 @@ type OpenPlay = {
 
 export function PlayDesk({ admin }: { admin: boolean }) {
   const queryClient = useQueryClient();
+  const [listDate, setListDate] = useState(todayISO);
   const query = useQuery({
-    queryKey: ["play"],
-    queryFn: () => listPlay({ data: { date: todayISO() } }),
+    queryKey: ["play", listDate],
+    queryFn: () => listPlay({ data: { date: listDate } }),
     refetchInterval: 15_000,
   });
   const open = query.data?.open ?? [];
@@ -123,23 +124,129 @@ export function PlayDesk({ admin }: { admin: boolean }) {
         </div>
       ) : null}
 
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <h3 className="font-display text-xl">Saved plays</h3>
+        <input
+          type="date"
+          value={listDate}
+          max={todayISO()}
+          aria-label="Play date"
+          onChange={(event) => {
+            if (event.target.value) setListDate(event.target.value);
+          }}
+          className="h-11 rounded-xl border border-line bg-card px-3 text-sm"
+        />
+      </div>
+      <p className="mt-1 text-sm text-muted">{listDate === todayISO() ? "Today" : longDate(listDate)}</p>
       {done.length > 0 ? (
-        <ul className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
+        <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
           {done.map((row) => (
-            <li key={row.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-              <span>
-                Station {row.station} · {row.customer}
-                {row.mobile ? ` · ${row.mobile}` : ""}
-              </span>
-              <span className="tabular-nums">
-                {formatInr(row.amount)} {row.payment === "gpay" ? "GPay" : "Cash"}
-              </span>
-            </li>
+            <SavedPlay key={row.id} row={row} admin={admin} />
           ))}
         </ul>
-      ) : null}
+      ) : (
+        <p className="mt-2 rounded-xl border border-dashed border-line bg-card px-4 py-3 text-sm text-muted">No saved plays on this day.</p>
+      )}
       {query.isError ? <p className="mt-3 text-sm text-danger">{errorText(query.error, "Could not load the stations.")}</p> : null}
     </section>
+  );
+}
+
+function SavedPlay({
+  row,
+  admin,
+}: {
+  row: { id: number; station: number; customer: string; mobile: string; amount: string; payment: string };
+  admin: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [amount, setAmount] = useState(row.amount.replace(/\.00$/, ""));
+  const [payment, setPayment] = useState<Payment>(row.payment === "gpay" ? "gpay" : "cash");
+  const [error, setError] = useState("");
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["play"] });
+    await queryClient.invalidateQueries({ queryKey: ["day"] });
+    await queryClient.invalidateQueries({ queryKey: ["books"] });
+  };
+  const save = useMutation({
+    mutationFn: () => editSavedPlay({ data: { id: row.id, amount, payment } }),
+    onSuccess: async () => {
+      setEditing(false);
+      setError("");
+      await refresh();
+    },
+    onError: (cause) => setError(errorText(cause, "Could not change that play.")),
+  });
+  const remove = useMutation({
+    mutationFn: () => removeSavedPlay({ data: { id: row.id } }),
+    onSuccess: refresh,
+    onError: (cause) => setError(errorText(cause, "Could not remove that play.")),
+  });
+  return (
+    <li className="px-4 py-3 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <span>
+          Station {row.station} · {row.customer}
+          {row.mobile ? ` · ${row.mobile}` : ""}
+        </span>
+        <span className="tabular-nums">
+          {formatInr(row.amount)} {row.payment === "gpay" ? "GPay" : "Cash"}
+        </span>
+      </div>
+      {admin && !editing ? (
+        <div className="mt-2 flex gap-2">
+          <button type="button" onClick={() => setEditing(true)} className="h-9 rounded-lg bg-wash px-3 text-sm font-medium">
+            Change
+          </button>
+          <button
+            type="button"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate()}
+            className="h-9 rounded-lg px-3 text-sm font-medium text-muted disabled:opacity-50"
+          >
+            Remove
+          </button>
+        </div>
+      ) : null}
+      {admin && editing ? (
+        <div className="mt-2">
+          <input
+            inputMode="decimal"
+            value={amount}
+            aria-label="Amount"
+            onChange={(event) => setAmount(sanitizeAmountInput(event.target.value))}
+            className="h-11 w-full rounded-xl border border-line bg-wash px-3 text-xl tabular-nums outline-none"
+          />
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {(["cash", "gpay"] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setPayment(item)}
+                className={cn("h-10 rounded-sm text-sm font-medium", payment === item ? "bg-ink text-paper" : "bg-wash")}
+              >
+                {item === "cash" ? "Cash" : "GPay"}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={() => setEditing(false)} className="h-10 flex-1 rounded-xl bg-wash text-sm font-medium">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={save.isPending}
+              onClick={() => save.mutate()}
+              className="h-10 flex-1 rounded-xl bg-ink text-sm font-medium text-paper disabled:opacity-50"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
+    </li>
   );
 }
 

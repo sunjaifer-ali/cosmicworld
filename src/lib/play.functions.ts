@@ -22,6 +22,12 @@ const stopInput = z.object({
 
 const cancelInput = z.object({ id: z.number().int().positive() });
 
+const savedInput = z.object({
+  id: z.number().int().positive(),
+  amount: z.string().trim(),
+  payment: paymentSchema,
+});
+
 const rateInput = z.object({
   rate: z.string().trim().regex(/^\d{1,3}$/, "Enter the hourly rate, like 80"),
 });
@@ -68,8 +74,9 @@ export const listPlay = createServerFn({ method: "GET" })
       mobile: string | null;
       amount: unknown;
       payment: string;
+      sale_id: unknown;
     }>`
-      select id, station, customer, mobile, amount::text as amount, payment
+      select id, station, customer, mobile, amount::text as amount, payment, sale_id
       from play_sessions
       where ended_at is not null
         and (ended_at at time zone 'Asia/Kolkata')::date = ${data.date}::date
@@ -93,6 +100,7 @@ export const listPlay = createServerFn({ method: "GET" })
         mobile: typeof row.mobile === "string" ? row.mobile : "",
         amount: String(row.amount ?? "0.00"),
         payment: row.payment === "gpay" ? "gpay" : "cash",
+        saleId: row.sale_id ? asId(row.sale_id) : null,
       })),
     };
   });
@@ -165,6 +173,49 @@ export const cancelPlay = createServerFn({ method: "POST" })
     `;
     if (!rows[0]) throw new Error("That play has already stopped");
     return { id: asId(rows[0].id) };
+  });
+
+export const editSavedPlay = createServerFn({ method: "POST" })
+  .validator(savedInput)
+  .middleware([counterMiddleware])
+  .handler(async ({ data, context }) => {
+    requireCounter(accountFromContext(context), true);
+    const amount = canonicalAmount(data.amount);
+    if (!amount) throw new Error("Enter the amount, like 40 or 80");
+    const sql = await getSql();
+    const rows = await sql<{ id: unknown; sale_id: unknown }>`
+      select id, sale_id from play_sessions where id = ${data.id} and ended_at is not null limit 1
+    `;
+    const play = rows[0];
+    if (!play) throw new Error("That play is already gone");
+    await sql`
+      update play_sessions set amount = ${amount}::numeric, payment = ${data.payment} where id = ${data.id}
+    `;
+    if (play.sale_id) {
+      await sql`
+        update sales set amount = ${amount}::numeric, payment = ${data.payment}
+        where id = ${asId(play.sale_id)} and category = 'gaming'
+      `;
+    }
+    return { id: asId(play.id), amount };
+  });
+
+export const removeSavedPlay = createServerFn({ method: "POST" })
+  .validator(cancelInput)
+  .middleware([counterMiddleware])
+  .handler(async ({ data, context }) => {
+    requireCounter(accountFromContext(context), true);
+    const sql = await getSql();
+    const rows = await sql<{ id: unknown; sale_id: unknown }>`
+      select id, sale_id from play_sessions where id = ${data.id} and ended_at is not null limit 1
+    `;
+    const play = rows[0];
+    if (!play) throw new Error("That play is already gone");
+    if (play.sale_id) {
+      await sql`delete from sales where id = ${asId(play.sale_id)} and category = 'gaming'`;
+    }
+    await sql`delete from play_sessions where id = ${data.id}`;
+    return { id: asId(play.id) };
   });
 
 export const savePlayRate = createServerFn({ method: "POST" })
