@@ -1,4 +1,4 @@
-import { BadgeIndianRupee, BookOpen, Calculator, FileText, Landmark, Package, Receipt, Users } from "lucide-react";
+import { BadgeIndianRupee, BookOpen, Calculator, FileText, Gamepad2, Landmark, Package, Receipt, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BankForm } from "@/components/bank-form";
@@ -8,6 +8,7 @@ import { BooksView } from "@/components/books-view";
 import { AdminSetup, BrandMark, GateStatus, SignInDoors, StaffDesk } from "@/components/counter-gate";
 import { DayLedger } from "@/components/day-ledger";
 import { EntryForm } from "@/components/entry-form";
+import { PlayDesk } from "@/components/play-desk";
 import { ShopCalculator } from "@/components/shop-calculator";
 import { cn } from "@/lib/cn";
 import { writeCounterToken, type CounterPublic, type CounterState } from "@/lib/counter";
@@ -24,10 +25,11 @@ import {
   type SaleCategory,
 } from "@/lib/ledger";
 
-type Tab = "sale" | "purchase" | "calc" | "expense" | "bank" | "bill" | "books" | "staff";
+type Tab = "sale" | "play" | "purchase" | "calc" | "expense" | "bank" | "bill" | "books" | "staff";
 
 const TABS: { id: Tab; label: string; icon: typeof BookOpen; admin?: boolean; staff?: boolean }[] = [
   { id: "sale", label: "Sale", icon: BadgeIndianRupee },
+  { id: "play", label: "Play", icon: Gamepad2 },
   { id: "purchase", label: "Purchase", icon: Package },
   { id: "calc", label: "Calc", icon: Calculator, staff: true },
   { id: "expense", label: "Expense", icon: Receipt },
@@ -233,6 +235,10 @@ function Desk({ account }: { account: CounterPublic }) {
           <div className="mt-3">
             <ShopCalculator />
           </div>
+        ) : tab === "play" ? (
+          <div className="mt-3">
+            <PlayDesk admin={admin} />
+          </div>
         ) : (
           <div className="app-grid mt-3">
             {tab === "bank" ? (
@@ -325,8 +331,10 @@ function TabSwitch({
       className={cn(
         variant === "track" && "grid gap-1 rounded-md bg-wash p-1",
         variant === "track" &&
-          (tabs.length >= 7
-            ? "grid-cols-7"
+          (tabs.length >= 8
+            ? "grid-cols-8"
+            : tabs.length >= 7
+              ? "grid-cols-7"
             : tabs.length === 6
               ? "grid-cols-6"
               : tabs.length === 5

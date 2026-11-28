@@ -403,6 +403,21 @@ export type ReportRow = {
   note: string;
 };
 
+export function playCharge(startedAt: string, rate: number, now = Date.now()): string {
+  const started = Date.parse(startedAt);
+  const seconds = Number.isFinite(started) ? Math.max(60, Math.floor((now - started) / 1000)) : 60;
+  const rupees = Math.max(1, Math.round((rate * seconds) / 3600));
+  return centsToAmount(rupees * 100);
+}
+
+export function playClock(startedAt: string, now = Date.now()): string {
+  const started = Date.parse(startedAt);
+  const seconds = Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 1000)) : 0;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+}
 export function todayISO(now = new Date()): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
