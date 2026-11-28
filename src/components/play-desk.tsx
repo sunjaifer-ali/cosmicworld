@@ -146,8 +146,10 @@ export function PlayDesk({ admin }: { admin: boolean }) {
 function Running({ play }: { play: OpenPlay }) {
   const queryClient = useQueryClient();
   const [payment, setPayment] = useState<Payment>("cash");
+  const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  const counted = playCharge(play.startedAt, play.rate, now);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -160,7 +162,10 @@ function Running({ play }: { play: OpenPlay }) {
     await queryClient.invalidateQueries({ queryKey: ["books"] });
   };
   const stop = useMutation({
-    mutationFn: () => stopPlay({ data: { id: play.id, date: todayISO(), payment } }),
+    mutationFn: () =>
+      stopPlay({
+        data: { id: play.id, date: todayISO(), payment, amount: amount.trim() || counted },
+      }),
     onSuccess: refresh,
     onError: (cause) => setError(errorText(cause, "Could not stop that play.")),
   });
@@ -182,8 +187,19 @@ function Running({ play }: { play: OpenPlay }) {
       </p>
       <div className="mt-3 flex items-end justify-between gap-3">
         <p className="font-display text-3xl tabular-nums">{playClock(play.startedAt, now)}</p>
-        <p className="font-display text-3xl tabular-nums">{formatInr(playCharge(play.startedAt, play.rate, now))}</p>
+        <p className="font-display text-3xl tabular-nums">{formatInr(counted)}</p>
       </div>
+      <label className="mt-3 block text-sm font-medium">
+        Final amount
+        <input
+          inputMode="decimal"
+          value={amount}
+          placeholder={counted.replace(/\.00$/, "")}
+          onChange={(event) => setAmount(sanitizeAmountInput(event.target.value))}
+          className="mt-1 h-12 w-full rounded-xl border border-line bg-wash px-3 text-xl tabular-nums outline-none"
+        />
+      </label>
+      <p className="mt-1 text-sm text-muted">Change it for a hang, power cut, or any other reason. Leave it to keep the clock amount.</p>
       <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Received as">
         {(["cash", "gpay"] as const).map((item) => (
           <button

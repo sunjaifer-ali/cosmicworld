@@ -17,6 +17,7 @@ const stopInput = z.object({
   id: z.number().int().positive(),
   date: dateSchema,
   payment: paymentSchema,
+  amount: z.string().trim().optional(),
 });
 
 const cancelInput = z.object({ id: z.number().int().positive() });
@@ -137,19 +138,20 @@ export const stopPlay = createServerFn({ method: "POST" })
     `;
     const play = rows[0];
     if (!play) throw new Error("That play has already stopped");
-    const amount = canonicalAmount(playCharge(play.started_at, Number(play.hourly_rate)));
-    if (!amount) throw new Error("Could not work out the charge");
+    const counted = canonicalAmount(playCharge(play.started_at, Number(play.hourly_rate)));
+    const typed = data.amount?.trim() ? canonicalAmount(data.amount) : counted;
+    if (!typed) throw new Error("Enter the final amount, like 40 or 80");
     const sale = await sql<{ id: unknown }>`
       insert into sales (sale_date, category, amount, payment)
-      values (${data.date}::date, 'gaming', ${amount}::numeric, ${data.payment})
+      values (${data.date}::date, 'gaming', ${typed}::numeric, ${data.payment})
       returning id
     `;
     await sql`
       update play_sessions
-      set ended_at = now(), amount = ${amount}::numeric, payment = ${data.payment}, sale_id = ${asId(sale[0]?.id)}
+      set ended_at = now(), amount = ${typed}::numeric, payment = ${data.payment}, sale_id = ${asId(sale[0]?.id)}
       where id = ${data.id}
     `;
-    return { amount, station: play.station, customer: play.customer };
+    return { amount: typed, station: play.station, customer: play.customer };
   });
 
 export const cancelPlay = createServerFn({ method: "POST" })
