@@ -25,12 +25,12 @@ import {
   type SaleCategory,
 } from "@/lib/ledger";
 
-type Tab = "sale" | "play" | "purchase" | "calc" | "expense" | "bank" | "bill" | "books" | "staff";
+type Tab = "sale" | "purchase" | "play" | "calc" | "expense" | "bank" | "bill" | "books" | "staff";
 
 const TABS: { id: Tab; label: string; icon: typeof BookOpen; admin?: boolean; staff?: boolean }[] = [
   { id: "sale", label: "Sale", icon: BadgeIndianRupee },
-  { id: "play", label: "Play", icon: Gamepad2 },
   { id: "purchase", label: "Purchase", icon: Package },
+  { id: "play", label: "Play", icon: Gamepad2 },
   { id: "calc", label: "Calc", icon: Calculator, staff: true },
   { id: "expense", label: "Expense", icon: Receipt },
   { id: "bank", label: "Bank", icon: Landmark },

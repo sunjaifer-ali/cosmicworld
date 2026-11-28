@@ -10,6 +10,7 @@ const STATIONS = [1, 2, 3] as const;
 const startInput = z.object({
   station: z.number().int().min(1).max(3),
   customer: z.string().trim().min(1, "Enter the customer name").max(40),
+  mobile: z.string().trim().max(15).optional(),
 });
 
 const stopInput = z.object({
@@ -28,6 +29,7 @@ type OpenRow = {
   id: unknown;
   station: number;
   customer: string;
+  mobile: string | null;
   hourly_rate: number;
   started_at: string;
 };
@@ -52,7 +54,7 @@ export const listPlay = createServerFn({ method: "GET" })
     requireCounter(accountFromContext(context));
     const sql = await getSql();
     const open = await sql<OpenRow>`
-      select id, station, customer, hourly_rate,
+      select id, station, customer, mobile, hourly_rate,
              to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at
       from play_sessions
       where ended_at is null
@@ -62,10 +64,11 @@ export const listPlay = createServerFn({ method: "GET" })
       id: unknown;
       station: number;
       customer: string;
+      mobile: string | null;
       amount: unknown;
       payment: string;
     }>`
-      select id, station, customer, amount::text as amount, payment
+      select id, station, customer, mobile, amount::text as amount, payment
       from play_sessions
       where ended_at is not null
         and (ended_at at time zone 'Asia/Kolkata')::date = ${data.date}::date
@@ -78,6 +81,7 @@ export const listPlay = createServerFn({ method: "GET" })
         id: asId(row.id),
         station: row.station,
         customer: row.customer,
+        mobile: row.mobile?.trim() || "",
         rate: Number(row.hourly_rate),
         startedAt: row.started_at,
       })),
@@ -85,6 +89,7 @@ export const listPlay = createServerFn({ method: "GET" })
         id: asId(row.id),
         station: row.station,
         customer: row.customer,
+        mobile: typeof row.mobile === "string" ? row.mobile : "",
         amount: String(row.amount ?? "0.00"),
         payment: row.payment === "gpay" ? "gpay" : "cash",
       })),
@@ -102,9 +107,10 @@ export const startPlay = createServerFn({ method: "POST" })
     `;
     if (busy[0]) throw new Error(`Station ${data.station} is already playing`);
     const rate = await hourlyRate();
+    const mobile = data.mobile?.replace(/\D/g, "").slice(0, 10) || null;
     const rows = await sql<{ id: unknown }>`
-      insert into play_sessions (station, customer, hourly_rate)
-      values (${data.station}, ${data.customer.trim()}, ${rate})
+      insert into play_sessions (station, customer, mobile, hourly_rate)
+      values (${data.station}, ${data.customer.trim()}, ${mobile}, ${rate})
       returning id
     `;
     return { id: asId(rows[0]?.id) };
