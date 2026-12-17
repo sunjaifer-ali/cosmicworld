@@ -63,6 +63,19 @@ const gpayRow = z.object({
   createdAt: stamp,
 });
 
+const playRow = z.object({
+  id,
+  station: z.number().int().min(1).max(3),
+  customer: z.string().trim().min(1).max(40),
+  mobile: z.string().trim().max(15).nullable().optional(),
+  hourlyRate: z.number().int().min(1).max(500),
+  startedAt: stamp,
+  endedAt: stamp.nullable(),
+  amount: money.nullable(),
+  payment: z.enum(["cash", "gpay"]).nullable(),
+  saleId: z.number().int().positive().nullable(),
+});
+
 const moveRow = z.object({
   id,
   date: day,
@@ -102,6 +115,7 @@ export const backupFileSchema = z
       .array(z.object({ date: day, kind: z.enum(["leave", "worked"]) }))
       .max(5000)
       .optional(),
+    plays: z.array(playRow).max(20000).optional(),
     rates: z.object({
       cosmetics: basis,
       fancy: basis,
@@ -119,6 +133,7 @@ export const backupFileSchema = z
     uniqueIds(file.gaming, ctx, "gaming");
     if (file.gpay) uniqueIds(file.gpay, ctx, "gpay");
     if (file.moves) uniqueIds(file.moves, ctx, "drawer");
+    if (file.plays) uniqueIds(file.plays, ctx, "play");
   });
 
 export type BackupFile = z.infer<typeof backupFileSchema>;

@@ -229,16 +229,6 @@ async function readLines(date: string): Promise<LedgerLine[]> {
              to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
       from expenses
       where expense_date = ${date}::date
-      union all
-      select id,
-             'gaming'::text,
-             'gaming'::text,
-             amount::text,
-             payment,
-             null::text,
-             to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-      from gaming
-      where play_date = ${date}::date
     ) lines
     order by entered_at desc, id desc
   `;
@@ -823,16 +813,6 @@ export const listReport = createServerFn({ method: "GET" })
                interest::text
         from bank_savings
         where entry_date between ${data.from}::date and ${data.to}::date
-        union all
-        select play_date,
-               id,
-               'gaming'::text,
-               'gaming'::text,
-               payment,
-               amount::text,
-               ''::text
-        from gaming
-        where play_date between ${data.from}::date and ${data.to}::date
       ) entries
       order by entry_date, kind, id
     `;
@@ -1048,14 +1028,6 @@ export const getBooks = createServerFn({ method: "GET" })
       data.from === data.to
         ? shopStatus(data.from, dayMark[0]?.kind === "leave" || dayMark[0]?.kind === "worked" ? dayMark[0].kind : null)
         : null;
-    const gamingRows = await sql<{ payment: string; total: unknown; n: unknown }>`
-      select payment,
-             coalesce(sum(amount), 0)::text as total,
-             count(*)::int as n
-      from gaming
-      where play_date between ${data.from}::date and ${data.to}::date
-      group by payment
-    `;
 
     const paySales = new Map<string, { total: string; count: number }>();
     const payPurchases = new Map<string, { total: string; count: number }>();
@@ -1081,7 +1053,16 @@ export const getBooks = createServerFn({ method: "GET" })
       }
     }
 
-    for (const row of gamingRows) {
+    const gamingFromSales = await sql<{ payment: string; total: unknown; n: unknown }>`
+      select payment,
+             coalesce(sum(amount), 0)::text as total,
+             count(*)::int as n
+      from sales
+      where category = 'gaming'
+        and sale_date between ${data.from}::date and ${data.to}::date
+      group by payment
+    `;
+    for (const row of gamingFromSales) {
       payGaming.set(row.payment, { total: asText(row.total), count: asCount(row.n) });
     }
 

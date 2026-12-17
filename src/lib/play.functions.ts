@@ -131,35 +131,40 @@ export const stopPlay = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     requireCounter(accountFromContext(context));
     const sql = await getSql();
-    const rows = await sql<{
-      id: unknown;
-      station: number;
-      customer: string;
-      hourly_rate: number;
-      started_at: string;
-    }>`
-      select id, station, customer, hourly_rate,
-             to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at
-      from play_sessions
-      where id = ${data.id} and ended_at is null
-      limit 1
-    `;
-    const play = rows[0];
-    if (!play) throw new Error("That play has already stopped");
-    const counted = canonicalAmount(playCharge(play.started_at, Number(play.hourly_rate)));
-    const typed = data.amount?.trim() ? canonicalAmount(data.amount) : counted;
-    if (!typed) throw new Error("Enter the final amount, like 40 or 80");
-    const sale = await sql<{ id: unknown }>`
-      insert into sales (sale_date, category, amount, payment)
-      values (${data.date}::date, 'gaming', ${typed}::numeric, ${data.payment})
-      returning id
-    `;
-    await sql`
-      update play_sessions
-      set ended_at = now(), amount = ${typed}::numeric, payment = ${data.payment}, sale_id = ${asId(sale[0]?.id)}
-      where id = ${data.id}
-    `;
-    return { amount: typed, station: play.station, customer: play.customer };
+    return sql.transaction(async (tx) => {
+      const rows = await tx<{
+        id: unknown;
+        station: number;
+        customer: string;
+        hourly_rate: number;
+        started_at: string;
+      }>`
+        select id, station, customer, hourly_rate,
+               to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at
+        from play_sessions
+        where id = ${data.id} and ended_at is null
+        for update
+        limit 1
+      `;
+      const play = rows[0];
+      if (!play) throw new Error("That play has already stopped");
+      const counted = canonicalAmount(playCharge(play.started_at, Number(play.hourly_rate)));
+      const typed = data.amount?.trim() ? canonicalAmount(data.amount) : counted;
+      if (!typed) throw new Error("Enter the final amount, like 40 or 80");
+      const sale = await tx<{ id: unknown }>`
+        insert into sales (sale_date, category, amount, payment)
+        values (${data.date}::date, 'gaming', ${typed}::numeric, ${data.payment})
+        returning id
+      `;
+      const closed = await tx<{ id: unknown }>`
+        update play_sessions
+        set ended_at = now(), amount = ${typed}::numeric, payment = ${data.payment}, sale_id = ${asId(sale[0]?.id)}
+        where id = ${data.id} and ended_at is null
+        returning id
+      `;
+      if (!closed[0]) throw new Error("That play has already stopped");
+      return { amount: typed, station: play.station, customer: play.customer };
+    });
   });
 
 export const cancelPlay = createServerFn({ method: "POST" })
@@ -183,21 +188,23 @@ export const editSavedPlay = createServerFn({ method: "POST" })
     const amount = canonicalAmount(data.amount);
     if (!amount) throw new Error("Enter the amount, like 40 or 80");
     const sql = await getSql();
-    const rows = await sql<{ id: unknown; sale_id: unknown }>`
-      select id, sale_id from play_sessions where id = ${data.id} and ended_at is not null limit 1
-    `;
-    const play = rows[0];
-    if (!play) throw new Error("That play is already gone");
-    await sql`
-      update play_sessions set amount = ${amount}::numeric, payment = ${data.payment} where id = ${data.id}
-    `;
-    if (play.sale_id) {
-      await sql`
-        update sales set amount = ${amount}::numeric, payment = ${data.payment}
-        where id = ${asId(play.sale_id)} and category = 'gaming'
+    return sql.transaction(async (tx) => {
+      const rows = await tx<{ id: unknown; sale_id: unknown }>`
+        select id, sale_id from play_sessions where id = ${data.id} and ended_at is not null for update limit 1
       `;
-    }
-    return { id: asId(play.id), amount };
+      const play = rows[0];
+      if (!play) throw new Error("That play is already gone");
+      await tx`
+        update play_sessions set amount = ${amount}::numeric, payment = ${data.payment} where id = ${data.id}
+      `;
+      if (play.sale_id) {
+        await tx`
+          update sales set amount = ${amount}::numeric, payment = ${data.payment}
+          where id = ${asId(play.sale_id)} and category = 'gaming'
+        `;
+      }
+      return { id: asId(play.id), amount };
+    });
   });
 
 export const removeSavedPlay = createServerFn({ method: "POST" })
@@ -206,16 +213,18 @@ export const removeSavedPlay = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     requireCounter(accountFromContext(context), true);
     const sql = await getSql();
-    const rows = await sql<{ id: unknown; sale_id: unknown }>`
-      select id, sale_id from play_sessions where id = ${data.id} and ended_at is not null limit 1
-    `;
-    const play = rows[0];
-    if (!play) throw new Error("That play is already gone");
-    if (play.sale_id) {
-      await sql`delete from sales where id = ${asId(play.sale_id)} and category = 'gaming'`;
-    }
-    await sql`delete from play_sessions where id = ${data.id}`;
-    return { id: asId(play.id) };
+    return sql.transaction(async (tx) => {
+      const rows = await tx<{ id: unknown; sale_id: unknown }>`
+        select id, sale_id from play_sessions where id = ${data.id} and ended_at is not null for update limit 1
+      `;
+      const play = rows[0];
+      if (!play) throw new Error("That play is already gone");
+      if (play.sale_id) {
+        await tx`delete from sales where id = ${asId(play.sale_id)} and category = 'gaming'`;
+      }
+      await tx`delete from play_sessions where id = ${data.id}`;
+      return { id: asId(play.id) };
+    });
   });
 
 export const savePlayRate = createServerFn({ method: "POST" })

@@ -144,6 +144,27 @@ async function readShopBackup(sql: Sql): Promise<BackupFile> {
       from shop_days
       order by day
     `;
+    const plays = await sql<{
+      id: unknown;
+      station: number;
+      customer: string;
+      mobile: string | null;
+      hourly_rate: number;
+      started_at: string;
+      ended_at: string | null;
+      amount: unknown;
+      payment: string | null;
+      sale_id: unknown;
+    }>`
+      select id, station, customer, mobile, hourly_rate,
+             to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at,
+             to_char(ended_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as ended_at,
+             amount::text as amount,
+             payment,
+             sale_id
+      from play_sessions
+      order by id
+    `;
     const found = new Map(rates.map((row) => [row.category, asCount(row.basis)]));
     const basisOf = (key: string, fallback: number) => {
       const value = found.get(key);
@@ -212,6 +233,18 @@ async function readShopBackup(sql: Sql): Promise<BackupFile> {
       closed: closed
         .filter((row) => row.kind === "leave" || row.kind === "worked")
         .map((row) => ({ date: row.day, kind: row.kind as "leave" | "worked" })),
+      plays: plays.map((row) => ({
+        id: asCount(row.id),
+        station: Number(row.station),
+        customer: row.customer,
+        mobile: row.mobile?.trim() || null,
+        hourlyRate: Number(row.hourly_rate),
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        amount: row.amount == null ? null : asText(row.amount),
+        payment: row.payment === "gpay" ? "gpay" : row.payment === "cash" ? "cash" : null,
+        saleId: row.sale_id == null ? null : asCount(row.sale_id),
+      })),
       rates: {
         cosmetics: basisOf("cosmetics", 1500),
         fancy: basisOf("fancy", 7000),
@@ -245,14 +278,59 @@ export const restoreBackup = createServerFn({ method: "POST" })
     return applyBooks(await getSql(), data);
   });
 
+function isNewerPlay(
+  live: { started_at: string; ended_at: string | null },
+  file: { startedAt: string; endedAt: string | null },
+): boolean {
+  const liveStart = Date.parse(String(live.started_at));
+  const fileStart = Date.parse(file.startedAt);
+  const liveEnd = live.ended_at ? Date.parse(String(live.ended_at)) : 0;
+  const fileEnd = file.endedAt ? Date.parse(file.endedAt) : 0;
+  return liveStart > fileStart || liveEnd > fileEnd;
+}
+
+async function salesToKeep(tx: Sql, data: BackupFile): Promise<Set<number>> {
+  const keep = new Set<number>();
+  if (data.plays) {
+    const live = await tx.query<{ id: unknown; started_at: string; ended_at: string | null; sale_id: unknown }>(
+      "select id, started_at, ended_at, sale_id from play_sessions",
+    );
+    const fileIds = new Map(data.plays.map((row) => [row.id, row]));
+    for (const row of live) {
+      const file = fileIds.get(asCount(row.id));
+      if (file && !isNewerPlay(row, file)) continue;
+      if (!row.sale_id) continue;
+      const sale = await tx.query<{ id: unknown; category: string }>(
+        "select id, category from sales where id = $1",
+        [asCount(row.sale_id)],
+      );
+      if (sale[0]?.category === "gaming") keep.add(asCount(sale[0].id));
+    }
+    return keep;
+  }
+  const linked = await tx.query<{ id: unknown }>(
+    `select s.id from sales s
+     join play_sessions p on p.sale_id = s.id
+     where s.category = 'gaming'`,
+  );
+  for (const row of linked) keep.add(asCount(row.id));
+  return keep;
+}
+
 async function applyBooks(sql: Sql, data: BackupFile) {
     await sql.transaction(async (tx) => {
-      await tx.query("delete from sales");
+      const keepSales = await salesToKeep(tx, data);
+      if (keepSales.size > 0) {
+        await tx.query("delete from sales where not (id = any($1::int[]))", [Array.from(keepSales)]);
+      } else {
+        await tx.query("delete from sales");
+      }
       await tx.query("delete from purchases");
       await tx.query("delete from expenses");
       await tx.query("delete from bank_savings");
       await tx.query("delete from gaming");
       for (const row of data.sales) {
+        if (keepSales.has(row.id)) continue;
         await tx.query(
           "insert into sales (id, sale_date, category, amount, payment, created_at) values ($1, $2::date, $3, $4::numeric, $5, $6::timestamptz)",
           [row.id, row.date, row.category, row.amount, row.payment, row.createdAt],
@@ -276,12 +354,7 @@ async function applyBooks(sql: Sql, data: BackupFile) {
           [row.id, row.date, row.direction, row.amount, row.interest, row.createdAt],
         );
       }
-      for (const row of data.gaming) {
-        await tx.query(
-          "insert into gaming (id, play_date, amount, payment, created_at) values ($1, $2::date, $3::numeric, $4, $5::timestamptz)",
-          [row.id, row.date, row.amount, row.payment, row.createdAt],
-        );
-      }
+      // Old gaming rows stay out. Gaming is already a sale category. Refilling this table would count it twice.
       const rateRows = [
         ["cosmetics", data.rates.cosmetics],
         ["fancy", data.rates.fancy],
@@ -337,6 +410,72 @@ async function applyBooks(sql: Sql, data: BackupFile) {
           await tx.query("insert into shop_days (day, kind) values ($1::date, $2)", [row.date, row.kind]);
         }
       }
+      if (data.plays) {
+        for (const row of data.plays) {
+          const existing = await tx.query<{ started_at: string; ended_at: string | null }>(
+            "select started_at, ended_at from play_sessions where id = $1",
+            [row.id],
+          );
+          const live = existing[0];
+          if (live && isNewerPlay(live, row)) continue;
+          const saleId = row.saleId
+            ? (
+                await tx.query<{ id: unknown }>(
+                  "select id from sales where id = $1 and category = 'gaming'",
+                  [row.saleId],
+                )
+              )[0]
+              ? row.saleId
+              : null
+            : null;
+          if (live) {
+            await tx.query(
+              `update play_sessions
+               set station = $2, customer = $3, mobile = $4, hourly_rate = $5,
+                   started_at = $6::timestamptz, ended_at = $7::timestamptz,
+                   amount = $8::numeric, payment = $9, sale_id = $10
+               where id = $1`,
+              [
+                row.id,
+                row.station,
+                row.customer,
+                row.mobile ?? null,
+                row.hourlyRate,
+                row.startedAt,
+                row.endedAt,
+                row.amount,
+                row.payment,
+                saleId,
+              ],
+            );
+            continue;
+          }
+          await tx.query(
+            `insert into play_sessions
+               (id, station, customer, mobile, hourly_rate, started_at, ended_at, amount, payment, sale_id)
+             values ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8::numeric, $9, $10)`,
+            [
+              row.id,
+              row.station,
+              row.customer,
+              row.mobile ?? null,
+              row.hourlyRate,
+              row.startedAt,
+              row.endedAt,
+              row.amount,
+              row.payment,
+              saleId,
+            ],
+          );
+        }
+        await resetSerial(tx, "play_sessions");
+      }
+      await tx.query(
+        `update play_sessions p
+         set sale_id = null
+         where sale_id is not null
+           and not exists (select 1 from sales s where s.id = p.sale_id and s.category = 'gaming')`,
+      );
     });
     await rememberDailyBackup();
     return {
